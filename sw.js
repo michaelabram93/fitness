@@ -1,5 +1,5 @@
 /* Offline support: cache the app shell, serve it cache-first, update in the background. */
-const CACHE = 'm60-v1.0.0';
+const CACHE = 'm60-v1.0.1';
 const FILES = ['./', './index.html', './manifest.webmanifest', './css/app.css', './js/figure.js', './js/illustrations.js', './js/exercises.js', './js/program.js', './js/guides.js', './js/engine.js', './js/ui.js', './js/app.js', './js/player.js', './js/boot.js', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

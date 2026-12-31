@@ -104,3 +104,4 @@ body.playing #tabs{display:none}body.playing{padding-bottom:20px}
 @media (min-width:700px){.lib{grid-template-columns:repeat(3,1fr)}.badges{grid-template-columns:repeat(4,1fr)}}
 @media (max-width:360px){.kpis{grid-template-columns:repeat(2,1fr)}.badges{grid-template-columns:repeat(2,1fr)}.hero-day{font-size:1.7rem}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.crumb{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:.84rem;font-weight:650;text-decoration:none;margin-top:2px}.ph-t{min-width:0}.backbtn{margin-top:14px}

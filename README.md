@@ -76,7 +76,7 @@ From then on, **always open it from the home-screen icon**. It works offline, ev
 
 **Home** shows the date, *Day x of 60*, your training week and phase, today’s session with a large **Start** button, recovery guidance, coach suggestions, a 10-second check-in (energy, sleep, soreness), progress rings, running and weight progress, upcoming sessions, milestones and the countdown to 1 March.
 
-**Plan** is a colour-coded calendar for January, February and 1 March. It distinguishes calisthenics, running, combined, active-recovery, rest and assessment days, and marks sessions completed, partly completed, missed or skipped. Tap any date to see the full session. From there you can start it, log it without the timer, move it to a safe day or skip it. **Original plan** shows the programme before any adaptations, for comparison.
+**Plan** is a colour-coded calendar for January, February and 1 March. It distinguishes calisthenics, running, combined, active-recovery, rest and assessment days, and marks sessions completed, partly completed, missed or skipped. Tap any date to see the full session; tap any exercise on it (including the warm-up and cool-down) to see how to do it, and **Back** returns you to the same spot on that day. From the day you can start the session, log it without the timer, move it to a safe day or skip it. **Original plan** shows the programme before any adaptations, for comparison.
 
 **Workout** is the guided player: warm-up → two circuits → cool-down.
 - The current exercise is shown large, with an animated illustration, target reps or time, tempo, target muscles and a **How to** panel (steps, breathing, common mistakes, illustrations). The next exercise is shown underneath.
@@ -90,7 +90,7 @@ From then on, **always open it from the home-screen icon**. It works offline, ev
 - **Indoor low-impact mode** (marching on the spot) is for icy, stormy or unsafe evenings. It does not move the Couch to 5K plan on.
 - Afterwards you record: completed, partly or not; distance (optional); effort; conditions; pain. Pace is calculated for you. If a run is only partly completed, the same session comes up next time.
 
-**Library** contains 80 exercises. You can search them and filter by muscle group, difficulty, type, equipment and progression. Each exercise page shows start and finish illustrations, an animation, a muscle map, steps, tempo, breathing, mistakes, and easier and harder options.
+**Library** contains 80 exercises. You can search them and filter by muscle group, difficulty, type, equipment and progression. Each exercise page shows start and finish illustrations, an animation, a muscle map, steps, tempo, breathing, mistakes, and easier and harder options. An exercise opened from a day, workout, routine or assessment names that screen at the top and in the **Back to …** button at the bottom, so you always return to where you were.
 
 **Progress** covers:
 - body measurements (weight, waist, chest, arm, thigh)
@@ -201,10 +201,10 @@ Every suggestion explains **why**, and you can **Accept** or **Keep my plan**. T
   - `sw.js` – offline support
   - `manifest.webmanifest` and `icons/` – install details
   - `tests/` – automated tests
-- **To publish a change:** edit the files, change the version name on the second line of `sw.js` (for example `m60-v1.0.1`), then upload again. Phones pick up the new version the next time the app is opened, and your data is kept.
+- **To publish a change:** edit the files, change the version name on the second line of `sw.js` (for example from `m60-v1.0.1` to `m60-v1.0.2`), then upload again. Phones pick up the new version the next time the app is opened, and your data is kept.
 - **Tests:**
   - `node tests/engine.test.js` checks the programme logic; it needs only Node.js.
-  - The interface tests (`tests/e2e.js`, `tests/e2e2.js`) need Playwright and a local server: run `python3 -m http.server 8765` in the app folder, then `node tests/e2e.js`.
+  - The interface tests (`tests/e2e.js`, `tests/e2e2.js`, `tests/nav.js`) need Playwright and a local server: run `python3 -m http.server 8765` in the app folder, then `node tests/e2e.js`.
 
 ---
 

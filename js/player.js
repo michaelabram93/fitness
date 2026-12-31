@@ -65,7 +65,7 @@
     html += `<section class="card"><h3>Cool-down</h3><ul class="exl">${w.cool.map((x) => exLi(x.ex, x.dose)).join('')}</ul></section>`;
     view().innerHTML = html;
   };
-  function exLi(id, dose, note) { const e = X[id]; return `<li><a class="exrow" href="#/ex/${id}"><span class="thumb" data-anim="${id}" data-still></span><span><b>${esc(e.name)}</b><small>${esc(U.doseText({ ex: id, dose }))} · ${esc(e.tempo.txt)}</small>${note ? `<small class="warnt">${esc(note)}</small>` : ''}</span></a></li>`; }
+  function exLi(id, dose, note) { const e = X[id]; return `<li><a class="exrow" href="${A.exHref(id)}"><span class="thumb" data-anim="${id}" data-still></span><span><b>${esc(e.name)}</b><small>${esc(U.doseText({ ex: id, dose }))} · ${esc(e.tempo.txt)}</small>${note ? `<small class="warnt">${esc(note)}</small>` : ''}</span></a></li>`; }
 
   SC.routine = function (itemId, key) {
     const s = S(); let rkey = key || 'recovery'; let title = P.routines[rkey] ? P.routines[rkey].name : 'Routine';

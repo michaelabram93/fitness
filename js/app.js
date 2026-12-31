@@ -63,9 +63,73 @@
   App.renderTabs = function (active) {
     document.getElementById('tabs').innerHTML = TABS.map(([k, l, ic]) => `<a href="#/${k}" class="tab${active === k ? ' on' : ''}" aria-label="${l}"${active === k ? ' aria-current="page"' : ''}>${ic}<span>${l}</span></a>`).join('');
   };
+  // ---------- navigation memory ----------
+  // Exercise pages remember the screen they were opened from (#/ex/<id>/<from>), so Back returns to that exact
+  // day, workout, routine or assessment instead of the library. A short in-memory trail of visited screens lets
+  // Back use real browser history (so the phone's own back gesture stays in step) and restore the scroll position.
+  App.nav = { stack: [], scroll: {}, expect: null, seq: 0 };
+  const dec = (x) => { try { return decodeURIComponent(x); } catch (e) { return x; } };
+  App.cur = () => (location.hash || '').replace(/^#\/?/, '') || 'home';
+  const ROUTE_RE = /^(home|plan|day|workout|run|routine|assess|final|library|ex|progress|nutrition|guides|guide|settings|book|report)(\/[A-Za-z0-9_:%.-]*)*$/;
+  App.safeRoute = (r) => (typeof r === 'string' && r.length <= 2000 && ROUTE_RE.test(r) ? r : '');
+  App.rootOf = function (r) { // first screen that is not an exercise page, e.g. ex/a/ex%2Fb%2Fday%252F… → day/…
+    for (let i = 0; i < 40 && /^ex(\/|$)/.test(r || ''); i++) { const p = r.split('/'); r = p.length > 2 ? dec(p.slice(2).join('/')) : 'library'; }
+    return App.safeRoute(r) || 'library';
+  };
+  App.exHref = function (id) { // link to an exercise page that knows how to get back here
+    let from = App.cur();
+    if (/^library(\/|$)/.test(from) || !App.safeRoute(from)) return '#/ex/' + encodeURIComponent(id);
+    if (from.length > 400) from = App.rootOf(from);
+    return '#/ex/' + encodeURIComponent(id) + '/' + encodeURIComponent(from);
+  };
+  const TAB_OF = { home: 'home', routine: 'home', assess: 'home', final: 'home', plan: 'plan', day: 'plan', workout: 'workout', run: 'run', library: 'library', progress: 'progress', report: 'progress' };
+  App.tabOf = (r) => { const pg = App.rootOf(r || 'library').split('/')[0]; return TAB_OF[pg] || ''; };
+  App.routeLabel = function (r) {
+    const p = (r || 'library').split('/'), a = dec(p[1] || ''), date = a.slice(0, 10);
+    const okDate = /^\d{4}-\d{2}-\d{2}$/.test(date); const n = okDate ? E.dayNum(date) : 0; const inProg = n >= 1 && n <= 60;
+    switch (p[0]) {
+      case 'day': return okDate ? (inProg ? 'Day ' + n + ' · ' : '') + D.nice(date) : 'Today';
+      case 'workout': return okDate ? (inProg ? 'Day ' + n + ' workout · ' : 'Workout · ') + D.nice(date) : 'Workout';
+      case 'run': return okDate ? (inProg ? 'Day ' + n + ' run · ' : 'Run · ') + D.nice(date) : 'Run';
+      case 'routine': { const k = dec(p[2] || '') || 'recovery'; return P.routines[k] ? P.routines[k].name : 'Routine'; }
+      case 'assess': return okDate ? 'Assessment · ' + D.nice(date) : 'Assessment';
+      case 'final': return 'Final review';
+      case 'ex': return X[a] ? X[a].name : 'Exercise';
+      case 'home': return 'Home';
+      case 'plan': return 'Plan';
+      case 'progress': case 'report': return 'Progress';
+      case 'nutrition': return 'Nutrition & Recovery';
+      case 'guides': case 'guide': return 'Guides';
+      case 'settings': return 'Settings';
+      case 'book': return 'Program book';
+      default: return 'Library';
+    }
+  };
+  App.track = function (cur) { // returns true when this navigation is a step back to the previous screen
+    const st = App.nav.stack, top = st[st.length - 1];
+    if (top === cur) return false;
+    if (top != null) App.nav.scroll[top] = window.scrollY;
+    if (st.length > 1 && st[st.length - 2] === cur) { st.pop(); return true; }
+    st.push(cur); if (st.length > 60) st.splice(0, st.length - 60);
+    return false;
+  };
+  App.goBack = function (h) {
+    const target = h.replace(/^#\/?/, '') || 'home', st = App.nav.stack;
+    let topWin = false; try { topWin = window.self === window.top; } catch (e) { topWin = false; }
+    // real history step when the previous screen is the one we want (not inside embedded previews)
+    if (topWin && st.length > 1 && st[st.length - 1] === App.cur() && st[st.length - 2] === target) {
+      const seq = App.nav.seq; App.nav.expect = target; history.back();
+      setTimeout(() => { if (App.nav.seq === seq) { App.nav.expect = null; location.hash = h; } }, 900);
+      return;
+    }
+    if (location.hash === h) App.route(); else location.hash = h;
+  };
   App.route = function () {
+    const cur = App.cur(), nav = App.nav; nav.seq++;
+    if (nav.expect) { const want = nav.expect; nav.expect = null; if (cur !== want) { location.hash = '#/' + want; return; } }
+    const back = App.track(cur);
     App.stopAll(); U.closeSheet();
-    const parts = (location.hash || '#/home').replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+    const parts = cur.split('/').map(dec);
     const page = parts[0] || 'home', a = parts[1], b = parts[2];
     const R = window.SCREENS || {};
     let tab = page;
@@ -79,7 +143,7 @@
       else if (page === 'assess') { tab = 'home'; R.assess(a); }
       else if (page === 'final') { tab = 'home'; R.final(a); }
       else if (page === 'library') App.library();
-      else if (page === 'ex') { tab = 'library'; App.exercise(a); }
+      else if (page === 'ex') { const from = App.safeRoute(parts.slice(2).join('/')); tab = App.tabOf(from); App.exercise(a, from); }
       else if (page === 'progress') { App.progressTab = a || App.progressTab; App.progress(); }
       else if (page === 'nutrition') { tab = ''; App.nutrition(); }
       else if (page === 'guides') { tab = ''; App.guides(); }
@@ -92,13 +156,15 @@
     App.renderTabs(tab === 'routine' || tab === 'assess' ? 'home' : tab);
     document.body.classList.toggle('playing', !!document.querySelector('.player'));
     App.mountAnims(view());
-    if (!App.keepScroll) window.scrollTo(0, 0); App.keepScroll = false;
+    if (!App.keepScroll) window.scrollTo(0, back && nav.scroll[cur] != null ? nav.scroll[cur] : 0); App.keepScroll = false;
   };
   App.refresh = function () { App.keepScroll = true; const y = window.scrollY; App.route(); window.scrollTo(0, y); };
 
   // ---------- header ----------
-  App.header = function (title, sub, back) {
-    return `<div class="pagehead">${back ? `<a class="iconbtn" href="${back}" aria-label="Back">${U.icon.back}</a>` : ''}<div class="ph-t"><h1>${esc(title)}</h1>${sub ? `<div class="ph-s">${esc(sub)}</div>` : ''}</div></div>`;
+  // back: where the arrow goes; backLabel (optional) names that screen, e.g. "Day 4 · Mon 4 Jan"
+  App.header = function (title, sub, back, backLabel) {
+    const lbl = backLabel ? 'Back to ' + backLabel : 'Back';
+    return `<div class="pagehead">${back ? `<a class="iconbtn" href="${esc(back)}" data-back aria-label="${esc(lbl)}" title="${esc(lbl)}">${U.icon.back}</a>` : ''}<div class="ph-t">${back && backLabel ? `<a class="crumb" href="${esc(back)}" data-back tabindex="-1" aria-hidden="true">‹ ${esc(backLabel)}</a>` : ''}<h1>${esc(title)}</h1>${sub ? `<div class="ph-s">${esc(sub)}</div>` : ''}</div></div>`;
   };
 
   // ---------- HOME ----------
@@ -256,14 +322,14 @@
       const w = it.k === 'strength' ? E.buildWorkout(s, it.w, date, { original: orig }) : E.buildFamiliar(s, date);
       const o = it.k === 'strength' && !orig ? E.buildWorkout(s, it.w, date, { original: true }) : null;
       body += `<p class="muted">About <b>${Math.round(w.estSecFull / 60)} min</b> including warm-up and cool-down · Week ${w.week || 0} · stop each set with <b>${w.rir}</b> reps in reserve</p>`;
-      body += `<p class="small"><b>Warm-up</b> (${U.mins(w.warm.reduce((a, x) => a + x.sec + 5, 0))}): ${w.warm.map((x) => esc(X[x.ex].name)).join(', ')}</p>`;
+      body += `<p class="small"><b>Warm-up</b> (${U.mins(w.warm.reduce((a, x) => a + x.sec + 5, 0))}): ${w.warm.map((x) => `<a href="${App.exHref(x.ex)}">${esc(X[x.ex].name)}</a>`).join(', ')}</p>`;
       w.circuits.forEach((c, ci) => {
         body += `<h4>${esc(c.name)} – ${c.rounds} round${c.rounds > 1 ? 's' : ''}</h4><ul class="exl">`;
         c.items.forEach((x, k) => { const oi = o && o.circuits[ci].items[k]; const diff = oi && (oi.ex !== x.ex || oi.dose !== x.dose);
-          body += `<li><a href="#/ex/${x.ex}" class="exrow"><span class="thumb" data-anim="${x.ex}" data-still></span><span><b>${esc(X[x.ex].name)}</b><small>${esc(U.doseText(x))} × ${c.rounds} · ${esc(X[x.ex].tempo.txt)}</small>${x.note ? `<small class="warnt">${esc(x.note)}</small>` : ''}${diff ? `<small class="muted">Original plan: ${esc(X[oi.ex].name)}, ${esc(U.doseText(oi))}</small>` : ''}</span></a></li>`; });
+          body += `<li><a href="${App.exHref(x.ex)}" class="exrow"><span class="thumb" data-anim="${x.ex}" data-still></span><span><b>${esc(X[x.ex].name)}</b><small>${esc(U.doseText(x))} × ${c.rounds} · ${esc(X[x.ex].tempo.txt)}</small>${x.note ? `<small class="warnt">${esc(x.note)}</small>` : ''}${diff ? `<small class="muted">Original plan: ${esc(X[oi.ex].name)}, ${esc(U.doseText(oi))}</small>` : ''}</span></a></li>`; });
         body += `</ul><p class="small muted">Rest ${c.restEx} s between exercises${c.rounds > 1 ? ', ' + c.restRound + ' s between rounds' : ''}.</p>`;
       });
-      body += `<p class="small"><b>Cool-down</b>: ${w.cool.map((x) => esc(X[x.ex].name)).join(', ')}</p>`;
+      body += `<p class="small"><b>Cool-down</b>: ${w.cool.map((x) => `<a href="${App.exHref(x.ex)}">${esc(X[x.ex].name)}</a>`).join(', ')}</p>`;
     } else if (it.k === 'run') {
       const r = App.runInfo(it, date, orig); const sess = r.sess;
       if (sess) {
@@ -319,23 +385,25 @@
       if (f.f && !P.families[f.f].ladder.includes(e.id) && P.families[f.f].nobar !== e.id) return false; return true;
     });
     if (f.f) list.sort((a, b) => P.families[f.f].ladder.indexOf(a.id) - P.families[f.f].ladder.indexOf(b.id));
-    html += `<p class="muted small">${list.length} shown</p><div class="lib">${list.map((e) => `<a class="libcard" href="#/ex/${e.id}"><span class="thumb big" data-anim="${e.id}" data-still></span><b>${esc(e.name)}</b><small>${esc(e.type)} · ${'●'.repeat(e.diff)}${'○'.repeat(5 - e.diff)}</small><small class="muted">${esc(e.muscles.p.map((m) => window.MUSCLES[m]).join(', '))}</small></a>`).join('')}</div>`;
+    html += `<p class="muted small">${list.length} shown</p><div class="lib">${list.map((e) => `<a class="libcard" href="${App.exHref(e.id)}"><span class="thumb big" data-anim="${e.id}" data-still></span><b>${esc(e.name)}</b><small>${esc(e.type)} · ${'●'.repeat(e.diff)}${'○'.repeat(5 - e.diff)}</small><small class="muted">${esc(e.muscles.p.map((m) => window.MUSCLES[m]).join(', '))}</small></a>`).join('')}</div>`;
     view().innerHTML = html;
   };
   App.familiesOf = (id) => Object.keys(P.families).filter((k) => P.families[k].ladder.includes(id) || P.families[k].nobar === id);
-  App.exercise = function (id) {
+  App.exercise = function (id, from) {
     const e = X[id]; if (!e) { App.library(); return; }
+    from = App.safeRoute(from) || 'library'; const backHref = '#/' + from, backLbl = App.routeLabel(from);
     const fams = App.familiesOf(id); const M = window.MUSCLES;
     const ladder = fams.length ? P.families[fams[0]].ladder : []; const li = ladder.indexOf(id);
     const easier = li > 0 ? ladder.slice(0, li).reverse() : (e.base ? [] : []); const harder = li >= 0 ? ladder.slice(li + 1) : [];
     const where = fams.map((f) => { const w = Object.keys(P.workouts).find((k) => P.workouts[k].circuits.some((c) => c.fam.includes(f))); return w ? P.workouts[w].name + ' (' + P.families[f].name + ')' : P.families[f].name; });
     Object.keys(P.routines).forEach((r) => { if (P.routines[r].items.some(([x]) => x === id)) where.push(P.routines[r].name + (r.startsWith('cd_') ? ' – ' + r.replace('cd_', '').replace('run', 'after runs') : '')); });
-    let html = App.header(e.name, e.type + ' · ' + e.pattern + ' · difficulty ' + e.diff + '/5', '#/library');
+    let html = App.header(e.name, e.type + ' · ' + e.pattern + ' · difficulty ' + e.diff + '/5', backHref, backLbl);
     html += `<section class="card illcard"><div class="anim big" data-anim="${id}"></div><div class="ill-panels">${Fig.panels(e)}</div><p class="small muted">Arrows show the direction of movement. <span class="mk-prim">■</span> target muscles · <span class="mk-sec">■</span> secondary muscles.</p></section>`;
     html += `<section class="card"><div class="mm">${Fig.muscleMap(e.muscles)}</div><table class="tbl kv"><tr><td>Target muscles</td><td>${esc(e.muscles.p.map((m) => M[m]).join(', '))}</td></tr><tr><td>Secondary</td><td>${esc(e.muscles.s.map((m) => M[m]).join(', ') || '–')}</td></tr><tr><td>Recommended</td><td>${esc(e.rec || '')}</td></tr><tr><td>Tempo</td><td>${esc(e.tempo.txt)}</td></tr><tr><td>Breathing</td><td>${esc(e.breathe)}</td></tr><tr><td>Equipment</td><td>${esc(e.equip.join(', '))}</td></tr>${e.perSide ? '<tr><td>Sides</td><td>Complete the reps or time on each side</td></tr>' : ''}${where.length ? `<tr><td>In your program</td><td>${esc(where.join('; '))}</td></tr>` : ''}</table></section>`;
     html += `<section class="card"><h2>How to do it</h2><ol class="steps">${e.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>${e.cues && e.cues.length ? `<h3>Key cues</h3><ul>${e.cues.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<h3>Common mistakes</h3><ul class="bad">${e.mistakes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>${e.safety ? `<p class="note warn small">${esc(e.safety)}</p>` : ''}</section>`;
-    html += `<section class="card"><h2>Easier & harder options</h2>${easier.length ? `<h4>Easier</h4><div class="chips">${easier.map((x) => `<a class="chip" href="#/ex/${x}">${esc(X[x].name)}</a>`).join('')}</div>` : '<p class="muted small">This is the easiest option in its progression – reduce reps or range of motion if needed.</p>'}${harder.length ? `<h4>Harder</h4><div class="chips">${harder.map((x) => `<a class="chip" href="#/ex/${x}">${esc(X[x].name)}</a>`).join('')}</div>` : '<p class="muted small">Top of this progression – add reps, slow the tempo or add pauses.</p>'}
+    html += `<section class="card"><h2>Easier & harder options</h2>${easier.length ? `<h4>Easier</h4><div class="chips">${easier.map((x) => `<a class="chip" href="${App.exHref(x)}">${esc(X[x].name)}</a>`).join('')}</div>` : '<p class="muted small">This is the easiest option in its progression – reduce reps or range of motion if needed.</p>'}${harder.length ? `<h4>Harder</h4><div class="chips">${harder.map((x) => `<a class="chip" href="${App.exHref(x)}">${esc(X[x].name)}</a>`).join('')}</div>` : '<p class="muted small">Top of this progression – add reps, slow the tempo or add pauses.</p>'}
       ${fams.map((f) => { const cur = E.currentLevel(S(), f); const isCur = P.families[f].ladder[cur] === id; return `<p class="small">${esc(P.families[f].name)}: you are currently on <b>${esc(X[P.families[f].ladder[cur]].name)}</b>.</p>${!isCur && P.families[f].ladder.includes(id) ? `<button class="btn small" data-act="setlevel" data-fam="${f}" data-ex="${id}">Use this variation from now on</button>` : ''}`; }).join('')}</section>`;
+    html += `<a class="btn big backbtn" href="${esc(backHref)}" data-back>‹ Back to ${esc(backLbl)}</a>`;
     view().innerHTML = html;
   };
 
@@ -578,7 +646,7 @@
   document.addEventListener('click', (ev) => {
     // in-app links: set the hash ourselves so navigation also works inside embedded previews (about:srcdoc)
     const lk = ev.target.closest('a[href^="#/"]');
-    if (lk && !ev.defaultPrevented && ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) { ev.preventDefault(); const h = lk.getAttribute('href'); if (location.hash === h) App.route(); else location.hash = h; if (!lk.hasAttribute('data-act')) return; }
+    if (lk && !ev.defaultPrevented && ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) { ev.preventDefault(); const h = lk.getAttribute('href'); if (lk.hasAttribute('data-back')) App.goBack(h); else if (location.hash === h) App.route(); else location.hash = h; if (!lk.hasAttribute('data-act')) return; }
     const el = ev.target.closest('[data-act]'); if (!el) return; const act = el.getAttribute('data-act'); const id = el.getAttribute('data-id');
     if (el.tagName === 'A' && el.getAttribute('href') === '#') ev.preventDefault();
     if (el.tagName === 'INPUT' || el.tagName === 'SELECT') return;
@@ -658,6 +726,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && window.SCREENS && window.SCREENS.onVisible) window.SCREENS.onVisible(); });
   App.init = function () {
     App.applyTheme();
+    try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) { /* not supported */ }
     if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', App.applyTheme);
     document.getElementById('menuBtn').addEventListener('click', () => { const b = document.createElement('span'); b.setAttribute('data-act', 'menu'); document.body.appendChild(b); b.click(); b.remove(); });
     if (!location.hash) location.hash = '#/home';
